@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
+  <meta charset="UTF-8">
   <title>Мой чат</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
@@ -55,13 +56,14 @@
     .icon-btn.recording { background: #ef4444; }
     .icon-btn.muted { opacity: 0.55; }
     .profile-bar {
-      display: flex;
+      display: none;
       gap: 6px;
       padding: 8px 12px;
       background: #eef1f8;
       border-bottom: 1px solid #dde2ee;
       flex-shrink: 0;
     }
+    .profile-bar.open { display: flex; }
     body.dark .profile-bar { background: #191929; border-bottom-color: #2f2f45; }
     .profile-bar select, .profile-bar input {
       border-radius: 12px;
@@ -163,5 +165,280 @@
         <button class="icon-btn" id="themeBtn" type="button">Тема</button>
       </div>
     </div>
-    <div class="profile-bar" id="profileBar" style="display:none;">
-      <select id="avatarSelect
+
+    <div class="profile-bar" id="profileBar">
+      <select id="avatarSelect" aria-label="Аватар">
+        <option value="🙂">🙂</option>
+        <option value="😎">😎</option>
+        <option value="🐱">🐱</option>
+        <option value="🦊">🦊</option>
+        <option value="🤖">🤖</option>
+        <option value="💜">💜</option>
+      </select>
+      <input id="nickInput" type="text" placeholder="Ваш ник..." maxlength="24" />
+      <button class="icon-btn" id="saveProfileBtn" type="button" style="color:#111;background:#dbeafe;">Ок</button>
+    </div>
+
+    <div class="messages" id="messages"></div>
+    <div class="typing" id="typing"></div>
+
+    <form class="chat-input" id="form">
+      <input id="photoInput" type="file" accept="image/*" style="display:none;" />
+      <button class="icon-btn" id="photoBtn" type="button" title="Фото" style="color:#111;background:#e5e7eb;">📷</button>
+      <button class="icon-btn" id="voiceBtn" type="button" title="Голосовое" style="color:#111;background:#e5e7eb;">🎤</button>
+      <input id="input" type="text" placeholder="Напишите сообщение..." autocomplete="off" />
+      <button type="submit">Отправить</button>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      const socket = typeof io === 'function' ? io() : null;
+      const room = 'general';
+
+      let name = localStorage.getItem('chat_nick') || ('Гость_' + Math.floor(Math.random() * 1000));
+      let avatar = localStorage.getItem('chat_avatar') || '🙂';
+      let soundEnabled = localStorage.getItem('chat_sound') !== 'off';
+      let historyLoaded = false;
+      let historyTimer = null;
+      let audioCtx = null;
+
+      localStorage.setItem('chat_nick', name);
+      localStorage.setItem('chat_avatar', avatar);
+
+      const messagesEl = document.getElementById('messages');
+      const typingEl = document.getElementById('typing');
+      const formEl = document.getElementById('form');
+      const inputEl = document.getElementById('input');
+      const themeBtn = document.getElementById('themeBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const profileBtn = document.getElementById('profileBtn');
+      const profileBar = document.getElementById('profileBar');
+      const avatarSelect = document.getElementById('avatarSelect');
+      const nickInput = document.getElementById('nickInput');
+      const saveProfileBtn = document.getElementById('saveProfileBtn');
+      const photoInput = document.getElementById('photoInput');
+      const photoBtn = document.getElementById('photoBtn');
+      const voiceBtn = document.getElementById('voiceBtn');
+      const onlineEl = document.getElementById('onlineCount');
+
+      avatarSelect.value = avatar;
+      nickInput.value = name;
+
+      function updateSoundBtn() {
+        soundBtn.textContent = soundEnabled ? '🔔' : '🔕';
+        soundBtn.classList.toggle('muted', !soundEnabled);
+      }
+      updateSoundBtn();
+
+      function unlockAudio() {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        } catch (e) {}
+      }
+
+      function playNotifySound() {
+        if (!soundEnabled) return;
+        try {
+          unlockAudio();
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(740, now);
+          osc.frequency.exponentialRampToValueAtTime(980, now + 0.08);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        } catch (e) {}
+      }
+
+      document.addEventListener('pointerdown', unlockAudio, { once: true });
+
+      soundBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        localStorage.setItem('chat_sound', soundEnabled ? 'on' : 'off');
+        updateSoundBtn();
+        if (soundEnabled) playNotifySound();
+      });
+
+      if (localStorage.getItem('chat_theme') === 'dark') {
+        document.body.classList.add('dark');
+      }
+      themeBtn.addEventListener('click', () => {
+        document.body.classList.toggle('dark');
+        localStorage.setItem('chat_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
+      });
+
+      profileBtn.addEventListener('click', () => {
+        profileBar.classList.toggle('open');
+      });
+
+      function armHistoryGuard() {
+        historyLoaded = false;
+        clearTimeout(historyTimer);
+        historyTimer = setTimeout(() => { historyLoaded = true; }, 900);
+      }
+
+      saveProfileBtn.addEventListener('click', () => {
+        const nextNick = nickInput.value.trim();
+        if (nextNick) name = nextNick;
+        avatar = avatarSelect.value;
+        localStorage.setItem('chat_nick', name);
+        localStorage.setItem('chat_avatar', avatar);
+        profileBar.classList.remove('open');
+        if (socket) {
+          armHistoryGuard();
+          socket.emit('join', { name, avatar, room });
+        }
+      });
+
+      function currentTime() {
+        return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function sendPayload({ text = '', image = '', audio = '' }) {
+        if (!socket) return;
+        socket.emit('message', {
+          room,
+          name,
+          avatar,
+          text,
+          image,
+          audio,
+          time: currentTime()
+        });
+      }
+
+      function addMessage(data, fromHistory = false) {
+        if (!data) return;
+        const div = document.createElement('div');
+        const sender = data.name || data.sender || 'Аноним';
+        const isMine = sender === name;
+        div.className = 'msg ' + (isMine ? 'mine' : 'other');
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = `${data.avatar || ''} ${sender}${data.time ? ' · ' + data.time : ''}`.trim();
+        div.appendChild(meta);
+
+        if (data.text) {
+          const textDiv = document.createElement('div');
+          textDiv.textContent = data.text;
+          div.appendChild(textDiv);
+        }
+        if (data.image) {
+          const img = document.createElement('img');
+          img.src = data.image;
+          div.appendChild(img);
+        }
+        if (data.audio) {
+          const audio = document.createElement('audio');
+          audio.controls = true;
+          audio.src = data.audio;
+          div.appendChild(audio);
+        }
+
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+
+        if (!fromHistory && !isMine) {
+          playNotifySound();
+        }
+      }
+
+      photoBtn.addEventListener('click', () => photoInput.click());
+      photoInput.addEventListener('change', () => {
+        const file = photoInput.files && photoInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          sendPayload({ image: reader.result });
+          photoInput.value = '';
+        };
+        reader.readAsDataURL(file);
+      });
+
+      let mediaRecorder = null;
+      let audioChunks = [];
+      voiceBtn.addEventListener('click', async () => {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          mediaRecorder.stop();
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          alert('Запись голоса недоступна в этом браузере.');
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) audioChunks.push(e.data);
+          };
+          mediaRecorder.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            const blob = new Blob(audioChunks, { type: 'audio/webm' });
+            const reader = new FileReader();
+            reader.onload = () => sendPayload({ audio: reader.result });
+            reader.readAsDataURL(blob);
+            voiceBtn.classList.remove('recording');
+            voiceBtn.textContent = '🎤';
+          };
+          mediaRecorder.start();
+          voiceBtn.classList.add('recording');
+          voiceBtn.textContent = '⏹';
+        } catch (err) {
+          alert('Не удалось получить доступ к микрофону.');
+        }
+      });
+
+      if (socket) {
+        socket.on('connect', () => {
+          messagesEl.innerHTML = '';
+          armHistoryGuard();
+          socket.emit('join', { name, avatar, room });
+        });
+
+        socket.on('message', (data) => addMessage(data, !historyLoaded));
+        socket.on('online', (count) => { onlineEl.textContent = `(${count})`; });
+        socket.on('typing', (data) => {
+          if (data && data.name && data.name !== name) {
+            typingEl.textContent = `${data.name} печатает...`;
+          }
+        });
+        socket.on('stop_typing', () => { typingEl.textContent = ''; });
+      } else {
+        typingEl.textContent = 'Нет соединения с сервером чата';
+      }
+
+      formEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        unlockAudio();
+        const text = inputEl.value.trim();
+        if (!text) return;
+        sendPayload({ text });
+        inputEl.value = '';
+        if (socket) socket.emit('stop_typing', { room, name });
+      });
+
+      let typingTimer;
+      inputEl.addEventListener('input', () => {
+        if (!socket) return;
+        socket.emit('typing', { room, name });
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => socket.emit('stop_typing', { room, name }), 1200);
+      });
+    })();
+  </script>
+</body>
+</html>
