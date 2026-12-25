@@ -1,116 +1,214 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Мой чат</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            height: 100vh; display: flex; justify-content: center;
-            align-items: center; padding: 10px;
-        }
-        body.dark { background: linear-gradient(135deg, #1a1a2e, #16213e); }
-        .chat-container {
-            width: 100%; max-width: 480px; height: 92vh; background: #fff;
-            border-radius: 24px; display: flex; flex-direction: column;
-            overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.35);
-        }
-        body.dark .chat-container { background: #1e1e2e; }
-        .chat-header {
-            background: linear-gradient(90deg, #4a3f9f, #667eea); color: #fff;
-            padding: 12px 16px; font-weight: 700;
-            display: flex; justify-content: space-between; align-items: center;
-        }
-        .chat-header .title { display: flex; align-items: center; gap: 8px; }
-        .dot { width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 6px #4ade80; }
-        .online-count { font-size: 12px; font-weight: 400; opacity: 0.85; }
-        .header-btns { display: flex; gap: 5px; }
-        .header-btns button, .room-select {
-            padding: 6px 10px; font-size: 12px;
-            background: rgba(255,255,255,0.2); border-radius: 10px;
-            color: #fff; border: none; cursor: pointer;
-        }
-        .room-select { background: rgba(255,255,255,0.3); }
-        #messages { flex: 1; overflow-y: auto; padding: 14px; background: #f0f2f5; }
-        body.dark #messages { background: #12121c; }
-        .message { margin-bottom: 10px; display: flex; flex-direction: column; animation: pop 0.2s ease; }
-        @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
-        .row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
-        .avatar {
-            width: 32px; height: 32px; border-radius: 50%; color: #fff;
-            display: flex; align-items: center; justify-content: center;
-            font-weight: bold; font-size: 17px; flex-shrink: 0; overflow: hidden;
-        }
-        .avatar img { width: 100%; height: 100%; object-fit: cover; }
-        .name { font-size: 12px; color: #666; font-weight: 600; }
-        body.dark .name { color: #aaa; }
-        .time { font-size: 10px; color: #999; margin-left: 4px; }
-        .text {
-            background: #fff; padding: 9px 13px; border-radius: 16px 16px 16px 4px;
-            max-width: 78%; word-wrap: break-word; margin-left: 38px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.08); font-size: 15px;
-        }
-        body.dark .text { background: #2a2a3c; color: #eee; }
-        .message.own { align-items: flex-end; }
-        .message.own .text {
-            background: linear-gradient(135deg, #667eea, #7c5cd6);
-            color: #fff; margin-left: 0; margin-right: 38px;
-        }
-        .message.own .row { flex-direction: row-reverse; }
-        .message img.msg-img { max-width: 200px; border-radius: 12px; margin-left: 38px; }
-        .message.own img.msg-img { margin-left: 0; margin-right: 38px; }
-        audio { max-width: 220px; margin-left: 38px; }
-        .message.own audio { margin-left: 0; margin-right: 38px; }
-        .chat-input {
-            display: flex; padding: 10px; background: #fff;
-            border-top: 1px solid #e5e7eb; align-items: center; gap: 6px;
-        }
-        body.dark .chat-input { background: #1e1e2e; border-top-color: #2f2f45; }
-        #input {
-            flex: 1; padding: 10px 14px; border: 1.5px solid #e5e7eb;
-            border-radius: 22px; outline: none; font-size: 15px; background: #f7f8fa;
-        }
-        body.dark #input { background: #2a2a3c; border-color: #3a3a55; color: #eee; }
-        #input:focus { border-color: #667eea; }
-        button {
-            padding: 10px 15px; background: linear-gradient(135deg, #667eea, #764ba2);
-            color: #fff; border: none; border-radius: 22px; cursor: pointer;
-            font-size: 15px; font-weight: 600;
-        }
-        button:hover { transform: scale(1.03); }
-        #recordBtn { padding: 10px 13px; font-size: 17px; background: #667eea; }
-        #fileBtn { padding: 10px 13px; font-size: 17px; background: #667eea; }
-        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; align-items: center; justify-content: center; z-index: 100; }
-        .modal-box { background: #fff; padding: 20px; border-radius: 16px; width: 90%; max-width: 340px; display: flex; flex-direction: column; gap: 10px; }
-        body.dark .modal-box { background: #1e1e2e; color: #eee; }
-        .modal-box h3 { text-align: center; }
-        .modal-box input[type="text"] { padding: 10px; border: 1.5px solid #e5e7eb; border-radius: 10px; font-size: 15px; background: #f7f8fa; }
-        .emoji-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; max-height: 180px; overflow-y: auto; }
-        .emoji-grid button { margin: 0; padding: 4px; font-size: 20px; background: #f0f2f5; color: #000; border-radius: 8px; }
-        .typing { font-size: 12px; color: #888; padding: 0 14px 5px; height: 17px; font-style: italic; }
-    </style>
+  <title>Мой чат</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 10px;
+      min-height: 100dvh;
+    }
+    body.dark { background: linear-gradient(135deg, #1a1a2e, #16213e); }
+    .chat-container {
+      width: 100%;
+      max-width: 480px;
+      height: 92dvh;
+      max-height: 92dvh;
+      background: #fff;
+      border-radius: 24px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    body.dark .chat-container { background: #1e1e2e; }
+    .chat-header {
+      background: linear-gradient(90deg, #4a3f9f, #667eea);
+      color: #fff;
+      padding: 12px 16px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header-actions { display: flex; gap: 8px; }
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      color: #fff;
+      border-radius: 10px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .messages {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: #f5f7fb;
+    }
+    body.dark .messages { background: #141421; }
+    .msg {
+      max-width: 80%;
+      padding: 9px 13px;
+      border-radius: 16px;
+      font-size: 14px;
+      line-height: 1.4;
+      word-wrap: break-word;
+    }
+    .msg.mine {
+      align-self: flex-end;
+      background: #667eea;
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.other {
+      align-self: flex-start;
+      background: #e4e7ec;
+      color: #111;
+      border-bottom-left-radius: 4px;
+    }
+    body.dark .msg.other { background: #2b2b3d; color: #f3f4f6; }
+    .meta {
+      font-size: 11px;
+      opacity: 0.72;
+      margin-bottom: 3px;
+    }
+    .typing {
+      font-size: 12px;
+      color: #666;
+      padding: 4px 16px;
+      min-height: 22px;
+      background: #f5f7fb;
+      flex-shrink: 0;
+    }
+    body.dark .typing { background: #141421; color: #aaa; }
+    .chat-input {
+      display: flex;
+      gap: 8px;
+      padding: 10px;
+      background: #fff;
+      border-top: 1px solid #e5e7eb;
+      flex-shrink: 0;
+    }
+    body.dark .chat-input { background: #1e1e2e; border-top-color: #2f2f45; }
+    .chat-input input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 14px;
+      border-radius: 20px;
+      border: 1px solid #d1d5db;
+      outline: none;
+      font-size: 14px;
+      background: #fff;
+      color: #111;
+    }
+    body.dark .chat-input input {
+      background: #2b2b3d;
+      color: #fff;
+      border-color: #444;
+    }
+    .chat-input button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 20px;
+      background: #667eea;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+  </style>
 </head>
 <body>
-    <div class="chat-container">
-        <div class="chat-header">
-            <div class="title">
-                <span class="dot"></span>
-                <span>Мой чат</span>
-                <span class="online-count" id="onlineCount"></span>
-            </div>
-            <div class="header-btns">
-                <select class="room-select" id="roomSelect" onchange="switchRoom()">
-                    <option value="general">Общий</option>
-                    <option value="friends">Друзья</option>
-                    <option value="secret">Секретный</option>
-                </select>
-                <button onclick="toggleTheme()" id="themeBtn">🌙</button>
-                <button onclick="openAvatarModal()">Аватар</button>
-            </div>
-        </div>
-        <div id="messages"></div>
-        <div class="typing" id="typingIndicator"></div>
-        <div class="chat-input">
+  <div class="chat-container">
+    <div class="chat-header">
+      <span>Мой чат</span>
+      <div class="header-actions">
+        <button class="icon-btn" id="themeBtn" type="button">Тема</button>
+      </div>
+    </div>
+    <div class="messages" id="messages"></div>
+    <div class="typing" id="typing"></div>
+    <form class="chat-input" id="form">
+      <input id="input" type="text" placeholder="Напишите сообщение..." autocomplete="off" />
+      <button type="submit">Отправить</button>
+    </form>
+  </div>
+
+  <script>
+    const socket = io();
+    const nickname = localStorage.getItem('chat_nick') || ('Гость_' + Math.floor(Math.random() * 1000));
+    localStorage.setItem('chat_nick', nickname);
+
+    const messagesEl = document.getElementById('messages');
+    const typingEl = document.getElementById('typing');
+    const formEl = document.getElementById('form');
+    const inputEl = document.getElementById('input');
+    const themeBtn = document.getElementById('themeBtn');
+
+    if (localStorage.getItem('chat_theme') === 'dark') {
+      document.body.classList.add('dark');
+    }
+
+    themeBtn.addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      localStorage.setItem('chat_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
+    });
+
+    function addMessage(data) {
+      const div = document.createElement('div');
+      const isMine = data.sender === nickname;
+      div.className = 'msg ' + (isMine ? 'mine' : 'other');
+      div.innerHTML = `<div class="meta">${data.sender || 'Аноним'}</div><div>${data.text || ''}</div>`;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    formEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = inputEl.value.trim();
+      if (!text) return;
+      socket.emit('message', { sender: nickname, text });
+      inputEl.value = '';
+      socket.emit('stop_typing', { sender: nickname });
+    });
+
+    let typingTimer;
+    inputEl.addEventListener('input', () => {
+      socket.emit('typing', { sender: nickname });
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => socket.emit('stop_typing', { sender: nickname }), 1200);
+    });
+
+    socket.on('message', addMessage);
+    socket.on('history', (items) => {
+      messagesEl.innerHTML = '';
+      (items || []).forEach(addMessage);
+    });
+    socket.on('typing', (data) => {
+      if (data && data.sender !== nickname) {
+        typingEl.textContent = `${data.sender} печатает...`;
+      }
+    });
+    socket.on('stop_typing', () => {
+      typingEl.textContent = '';
+    });
+  </script>
+</body>
+</html>
