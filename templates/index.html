@@ -38,8 +38,10 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       flex-shrink: 0;
     }
+    .header-actions { display: flex; gap: 6px; align-items: center; }
     .icon-btn {
       background: rgba(255, 255, 255, 0.2);
       border: none;
@@ -48,6 +50,30 @@
       padding: 6px 10px;
       cursor: pointer;
       font-size: 13px;
+      flex-shrink: 0;
+    }
+    .icon-btn.recording { background: #ef4444; }
+    .icon-btn.muted { opacity: 0.55; }
+    .profile-bar {
+      display: flex;
+      gap: 6px;
+      padding: 8px 12px;
+      background: #eef1f8;
+      border-bottom: 1px solid #dde2ee;
+      flex-shrink: 0;
+    }
+    body.dark .profile-bar { background: #191929; border-bottom-color: #2f2f45; }
+    .profile-bar select, .profile-bar input {
+      border-radius: 12px;
+      border: 1px solid #cbd5e1;
+      padding: 6px 10px;
+      font-size: 13px;
+      background: #fff;
+      color: #111;
+    }
+    .profile-bar input { flex: 1; min-width: 0; }
+    body.dark .profile-bar select, body.dark .profile-bar input {
+      background: #2b2b3d; color: #fff; border-color: #444;
     }
     .messages {
       flex: 1 1 auto;
@@ -81,7 +107,7 @@
       border-bottom-left-radius: 4px;
     }
     body.dark .msg.other { background: #2b2b3d; color: #f3f4f6; }
-    .meta { font-size: 11px; opacity: 0.75; margin-bottom: 3px; }
+    .meta { font-size: 11px; opacity: 0.78; margin-bottom: 3px; }
     .msg img { max-width: 100%; border-radius: 12px; margin-top: 6px; display: block; }
     .msg audio { width: 100%; margin-top: 6px; }
     .typing {
@@ -95,17 +121,18 @@
     body.dark .typing { background: #141421; color: #aaa; }
     .chat-input {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       padding: 10px;
       background: #fff;
       border-top: 1px solid #e5e7eb;
       flex-shrink: 0;
+      align-items: center;
     }
     body.dark .chat-input { background: #1e1e2e; border-top-color: #2f2f45; }
-    .chat-input input {
+    .chat-input input[type="text"] {
       flex: 1;
       min-width: 0;
-      padding: 10px 14px;
+      padding: 10px 12px;
       border-radius: 20px;
       border: 1px solid #d1d5db;
       outline: none;
@@ -113,9 +140,9 @@
       background: #fff;
       color: #111;
     }
-    body.dark .chat-input input { background: #2b2b3d; color: #fff; border-color: #444; }
-    .chat-input button {
-      padding: 10px 16px;
+    body.dark .chat-input input[type="text"] { background: #2b2b3d; color: #fff; border-color: #444; }
+    .chat-input button[type="submit"] {
+      padding: 10px 14px;
       border: none;
       border-radius: 20px;
       background: #667eea;
@@ -130,94 +157,11 @@
   <div class="chat-container">
     <div class="chat-header">
       <span>Мой чат <small id="onlineCount"></small></span>
-      <button class="icon-btn" id="themeBtn" type="button">Тема</button>
+      <div class="header-actions">
+        <button class="icon-btn" id="soundBtn" type="button" title="Звук уведомлений">🔔</button>
+        <button class="icon-btn" id="profileBtn" type="button">Профиль</button>
+        <button class="icon-btn" id="themeBtn" type="button">Тема</button>
+      </div>
     </div>
-    <div class="messages" id="messages"></div>
-    <div class="typing" id="typing"></div>
-    <form class="chat-input" id="form">
-      <input id="input" type="text" placeholder="Напишите сообщение..." autocomplete="off" />
-      <button type="submit">Отправить</button>
-    </form>
-  </div>
-
-  <script>
-    const socket = io();
-    const room = 'general';
-    const name = localStorage.getItem('chat_nick') || ('Гость_' + Math.floor(Math.random() * 1000));
-    localStorage.setItem('chat_nick', name);
-
-    const messagesEl = document.getElementById('messages');
-    const typingEl = document.getElementById('typing');
-    const formEl = document.getElementById('form');
-    const inputEl = document.getElementById('input');
-    const themeBtn = document.getElementById('themeBtn');
-    const onlineEl = document.getElementById('onlineCount');
-
-    if (localStorage.getItem('chat_theme') === 'dark') document.body.classList.add('dark');
-    themeBtn.addEventListener('click', () => {
-      document.body.classList.toggle('dark');
-      localStorage.setItem('chat_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
-    });
-
-    function addMessage(data) {
-      const div = document.createElement('div');
-      const sender = data.name || data.sender || 'Аноним';
-      div.className = 'msg ' + (sender === name ? 'mine' : 'other');
-
-      const meta = document.createElement('div');
-      meta.className = 'meta';
-      meta.textContent = `${data.avatar || ''} ${sender}${data.time ? ' · ' + data.time : ''}`.trim();
-      div.appendChild(meta);
-
-      if (data.text) {
-        const textDiv = document.createElement('div');
-        textDiv.textContent = data.text;
-        div.appendChild(textDiv);
-      }
-      if (data.image) {
-        const img = document.createElement('img');
-        img.src = data.image;
-        div.appendChild(img);
-      }
-      if (data.audio) {
-        const audio = document.createElement('audio');
-        audio.controls = true;
-        audio.src = data.audio;
-        div.appendChild(audio);
-      }
-
-      messagesEl.appendChild(div);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-    }
-
-    socket.on('connect', () => {
-      messagesEl.innerHTML = '';
-      socket.emit('join', { name, room });
-    });
-
-    formEl.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = inputEl.value.trim();
-      if (!text) return;
-      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      socket.emit('message', { room, name, avatar: '🙂', text, audio: '', image: '', time });
-      inputEl.value = '';
-      socket.emit('stop_typing', { room, name });
-    });
-
-    let typingTimer;
-    inputEl.addEventListener('input', () => {
-      socket.emit('typing', { room, name });
-      clearTimeout(typingTimer);
-      typingTimer = setTimeout(() => socket.emit('stop_typing', { room, name }), 1200);
-    });
-
-    socket.on('message', addMessage);
-    socket.on('online', (count) => { onlineEl.textContent = `(${count})`; });
-    socket.on('typing', (data) => {
-      if (data && data.name && data.name !== name) typingEl.textContent = `${data.name} печатает...`;
-    });
-    socket.on('stop_typing', () => { typingEl.textContent = ''; });
-  </script>
-</body>
-</html>
+    <div class="profile-bar" id="profileBar" style="display:none;">
+      <select id="avatarSelect
