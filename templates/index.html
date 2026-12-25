@@ -20,7 +20,7 @@
     body.dark { background: linear-gradient(135deg, #1a1a2e, #16213e); }
     .chat-container {
       width: 100%;
-      max-width: 480px;
+      max-width: 500px;
       height: 92dvh;
       max-height: 92dvh;
       background: #fff;
@@ -42,6 +42,12 @@
       gap: 8px;
       flex-shrink: 0;
     }
+    .header-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 15px;
+    }
     .header-actions { display: flex; gap: 6px; align-items: center; }
     .icon-btn {
       background: rgba(255, 255, 255, 0.2);
@@ -55,17 +61,44 @@
     }
     .icon-btn.recording { background: #ef4444; }
     .icon-btn.muted { opacity: 0.55; }
-    .profile-bar {
+
+    .tabs-bar {
+      display: flex;
+      gap: 6px;
+      padding: 8px 12px;
+      background: #e9edf7;
+      border-bottom: 1px solid #d7ddeb;
+      flex-shrink: 0;
+    }
+    body.dark .tabs-bar { background: #171726; border-bottom-color: #2f2f45; }
+    .tab-btn {
+      flex: 1;
+      border: none;
+      border-radius: 12px;
+      padding: 7px 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.7);
+      color: #2c2f4a;
+    }
+    body.dark .tab-btn { background: #26263a; color: #cbd5e1; }
+    .tab-btn.active { background: #667eea; color: #fff; }
+
+    .profile-bar, .secret-bar {
       display: none;
       gap: 6px;
       padding: 8px 12px;
       background: #eef1f8;
       border-bottom: 1px solid #dde2ee;
       flex-shrink: 0;
+      align-items: center;
     }
-    .profile-bar.open { display: flex; }
-    body.dark .profile-bar { background: #191929; border-bottom-color: #2f2f45; }
-    .profile-bar select, .profile-bar input {
+    .profile-bar.open, .secret-bar.open { display: flex; }
+    body.dark .profile-bar, body.dark .secret-bar {
+      background: #191929; border-bottom-color: #2f2f45;
+    }
+    .profile-bar select, .profile-bar input, .secret-bar input, .friends-add input {
       border-radius: 12px;
       border: 1px solid #cbd5e1;
       padding: 6px 10px;
@@ -73,10 +106,53 @@
       background: #fff;
       color: #111;
     }
-    .profile-bar input { flex: 1; min-width: 0; }
-    body.dark .profile-bar select, body.dark .profile-bar input {
+    .profile-bar input, .secret-bar input, .friends-add input { flex: 1; min-width: 0; }
+    body.dark .profile-bar select,
+    body.dark .profile-bar input,
+    body.dark .secret-bar input,
+    body.dark .friends-add input {
       background: #2b2b3d; color: #fff; border-color: #444;
     }
+
+    .friends-panel {
+      display: none;
+      flex: 1 1 auto;
+      min-height: 0;
+      flex-direction: column;
+      padding: 12px;
+      gap: 10px;
+      overflow-y: auto;
+      background: #f5f7fb;
+    }
+    .friends-panel.open { display: flex; }
+    body.dark .friends-panel { background: #141421; }
+    .friends-add { display: flex; gap: 6px; }
+    .friend-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: #fff;
+      color: #111;
+      border: 1px solid #e2e8f0;
+      font-size: 14px;
+    }
+    body.dark .friend-card { background: #232336; color: #f3f4f6; border-color: #34344d; }
+    .friend-actions { display: flex; gap: 6px; }
+    .small-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #667eea;
+      color: #fff;
+    }
+    .small-btn.danger { background: #ef4444; }
+
     .messages {
       flex: 1 1 auto;
       min-height: 0;
@@ -87,6 +163,7 @@
       gap: 8px;
       background: #f5f7fb;
     }
+    .messages.hidden { display: none; }
     body.dark .messages { background: #141421; }
     .msg {
       max-width: 82%;
@@ -120,6 +197,7 @@
       background: #f5f7fb;
       flex-shrink: 0;
     }
+    .typing.hidden { display: none; }
     body.dark .typing { background: #141421; color: #aaa; }
     .chat-input {
       display: flex;
@@ -130,6 +208,7 @@
       flex-shrink: 0;
       align-items: center;
     }
+    .chat-input.hidden { display: none; }
     body.dark .chat-input { background: #1e1e2e; border-top-color: #2f2f45; }
     .chat-input input[type="text"] {
       flex: 1;
@@ -158,12 +237,18 @@
 <body>
   <div class="chat-container">
     <div class="chat-header">
-      <span>Мой чат <small id="onlineCount"></small></span>
+      <span class="header-title" id="headerTitle">Мой чат <small id="onlineCount"></small></span>
       <div class="header-actions">
         <button class="icon-btn" id="soundBtn" type="button" title="Звук уведомлений">🔔</button>
         <button class="icon-btn" id="profileBtn" type="button">Профиль</button>
         <button class="icon-btn" id="themeBtn" type="button">Тема</button>
       </div>
+    </div>
+
+    <div class="tabs-bar">
+      <button class="tab-btn active" id="tabGeneral" type="button">Общий</button>
+      <button class="tab-btn" id="tabSecret" type="button">Скрытый</button>
+      <button class="tab-btn" id="tabFriends" type="button">Друзья</button>
     </div>
 
     <div class="profile-bar" id="profileBar">
@@ -176,10 +261,24 @@
         <option value="💜">💜</option>
       </select>
       <input id="nickInput" type="text" placeholder="Ваш ник..." maxlength="24" />
-      <button class="icon-btn" id="saveProfileBtn" type="button" style="color:#111;background:#dbeafe;">Ок</button>
+      <button class="small-btn" id="saveProfileBtn" type="button">Ок</button>
+    </div>
+
+    <div class="secret-bar" id="secretBar">
+      <input id="secretCodeInput" type="password" placeholder="PIN / код скрытого чата..." maxlength="32" />
+      <button class="small-btn" id="applySecretBtn" type="button">Войти</button>
     </div>
 
     <div class="messages" id="messages"></div>
+
+    <div class="friends-panel" id="friendsPanel">
+      <div class="friends-add">
+        <input id="friendNameInput" type="text" placeholder="Имя друга для личной комнаты..." maxlength="24" />
+        <button class="small-btn" id="addFriendBtn" type="button">Добавить</button>
+      </div>
+      <div id="friendsList"></div>
+    </div>
+
     <div class="typing" id="typing"></div>
 
     <form class="chat-input" id="form">
@@ -194,11 +293,21 @@
   <script>
     (function () {
       const socket = typeof io === 'function' ? io() : null;
-      const room = 'general';
 
       let name = localStorage.getItem('chat_nick') || ('Гость_' + Math.floor(Math.random() * 1000));
       let avatar = localStorage.getItem('chat_avatar') || '🙂';
       let soundEnabled = localStorage.getItem('chat_sound') !== 'off';
+      let secretCode = sessionStorage.getItem('chat_secret_code') || '';
+      let activeTab = 'general';
+      let currentRoom = 'general';
+      let currentLabel = 'Общий чат';
+      let friends = [];
+
+      try {
+        friends = JSON.parse(localStorage.getItem('chat_friends') || '[]');
+        if (!Array.isArray(friends)) friends = [];
+      } catch (e) { friends = []; }
+
       let historyLoaded = false;
       let historyTimer = null;
       let audioCtx = null;
@@ -206,7 +315,12 @@
       localStorage.setItem('chat_nick', name);
       localStorage.setItem('chat_avatar', avatar);
 
+      const headerTitleEl = document.getElementById('headerTitle');
       const messagesEl = document.getElementById('messages');
+      const friendsPanelEl = document.getElementById('friendsPanel');
+      const friendsListEl = document.getElementById('friendsList');
+      const friendNameInput = document.getElementById('friendNameInput');
+      const addFriendBtn = document.getElementById('addFriendBtn');
       const typingEl = document.getElementById('typing');
       const formEl = document.getElementById('form');
       const inputEl = document.getElementById('input');
@@ -214,6 +328,12 @@
       const soundBtn = document.getElementById('soundBtn');
       const profileBtn = document.getElementById('profileBtn');
       const profileBar = document.getElementById('profileBar');
+      const secretBar = document.getElementById('secretBar');
+      const secretCodeInput = document.getElementById('secretCodeInput');
+      const applySecretBtn = document.getElementById('applySecretBtn');
+      const tabGeneral = document.getElementById('tabGeneral');
+      const tabSecret = document.getElementById('tabSecret');
+      const tabFriends = document.getElementById('tabFriends');
       const avatarSelect = document.getElementById('avatarSelect');
       const nickInput = document.getElementById('nickInput');
       const saveProfileBtn = document.getElementById('saveProfileBtn');
@@ -224,6 +344,12 @@
 
       avatarSelect.value = avatar;
       nickInput.value = name;
+      secretCodeInput.value = secretCode;
+
+      function updateHeaderTitle() {
+        const countText = onlineEl ? onlineEl.textContent : '';
+        headerTitleEl.innerHTML = `${currentLabel} <small id="onlineCount">${countText}</small>`;
+      }
 
       function updateSoundBtn() {
         soundBtn.textContent = soundEnabled ? '🔔' : '🔕';
@@ -288,6 +414,130 @@
         historyTimer = setTimeout(() => { historyLoaded = true; }, 900);
       }
 
+      function joinRoom(roomName, label) {
+        currentRoom = roomName;
+        currentLabel = label;
+        updateHeaderTitle();
+        messagesEl.innerHTML = '';
+        typingEl.textContent = '';
+        if (socket) {
+          armHistoryGuard();
+          socket.emit('join', { name, avatar, room: currentRoom });
+        }
+      }
+
+      function setActiveTab(tab) {
+        activeTab = tab;
+        tabGeneral.classList.toggle('active', tab === 'general');
+        tabSecret.classList.toggle('active', tab === 'secret');
+        tabFriends.classList.toggle('active', tab === 'friends');
+
+        secretBar.classList.toggle('open', tab === 'secret');
+
+        const isFriendsTab = tab === 'friends';
+        friendsPanelEl.classList.toggle('open', isFriendsTab);
+        messagesEl.classList.toggle('hidden', isFriendsTab);
+        typingEl.classList.toggle('hidden', isFriendsTab);
+        formEl.classList.toggle('hidden', isFriendsTab);
+
+        if (tab === 'general') {
+          joinRoom('general', 'Общий чат');
+        } else if (tab === 'secret') {
+          if (secretCode) {
+            joinRoom('secret_' + secretCode, 'Скрытый чат');
+          } else {
+            currentLabel = 'Скрытый чат';
+            updateHeaderTitle();
+            messagesEl.innerHTML = '';
+          }
+        } else {
+          currentLabel = 'Друзья';
+          updateHeaderTitle();
+          renderFriends();
+        }
+      }
+
+      tabGeneral.addEventListener('click', () => setActiveTab('general'));
+      tabSecret.addEventListener('click', () => setActiveTab('secret'));
+      tabFriends.addEventListener('click', () => setActiveTab('friends'));
+
+      applySecretBtn.addEventListener('click', () => {
+        const code = secretCodeInput.value.trim();
+        if (!code) return;
+        secretCode = code;
+        sessionStorage.setItem('chat_secret_code', secretCode);
+        joinRoom('secret_' + secretCode, 'Скрытый чат');
+      });
+
+      function saveFriends() {
+        localStorage.setItem('chat_friends', JSON.stringify(friends));
+      }
+
+      function dmRoomName(friendName) {
+        const pair = [name.trim().toLowerCase(), friendName.trim().toLowerCase()].sort();
+        return 'dm_' + pair.join('__');
+      }
+
+      function renderFriends() {
+        friendsListEl.innerHTML = '';
+        if (!friends.length) {
+          const empty = document.createElement('div');
+          empty.className = 'meta';
+          empty.textContent = 'Список друзей пуст. Добавьте имя выше.';
+          friendsListEl.appendChild(empty);
+          return;
+        }
+        friends.forEach((friendName, idx) => {
+          const card = document.createElement('div');
+          card.className = 'friend-card';
+
+          const label = document.createElement('span');
+          label.textContent = '👤 ' + friendName;
+
+          const actions = document.createElement('div');
+          actions.className = 'friend-actions';
+
+          const openBtn = document.createElement('button');
+          openBtn.className = 'small-btn';
+          openBtn.type = 'button';
+          openBtn.textContent = 'Чат';
+          openBtn.addEventListener('click', () => {
+            friendsPanelEl.classList.remove('open');
+            messagesEl.classList.remove('hidden');
+            typingEl.classList.remove('hidden');
+            formEl.classList.remove('hidden');
+            joinRoom(dmRoomName(friendName), 'Чат с ' + friendName);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'small-btn danger';
+          delBtn.type = 'button';
+          delBtn.textContent = '✕';
+          delBtn.addEventListener('click', () => {
+            friends.splice(idx, 1);
+            saveFriends();
+            renderFriends();
+          });
+
+          actions.appendChild(openBtn);
+          actions.appendChild(delBtn);
+          card.appendChild(label);
+          card.appendChild(actions);
+          friendsListEl.appendChild(card);
+        });
+      }
+
+      addFriendBtn.addEventListener('click', () => {
+        const friend = friendNameInput.value.trim();
+        if (!friend) return;
+        if (!friends.includes(friend)) {
+          friends.push(friend);
+          saveFriends();
+        }
+        friendNameInput.value = '';
+        renderFriends();
+      });
+
       saveProfileBtn.addEventListener('click', () => {
         const nextNick = nickInput.value.trim();
         if (nextNick) name = nextNick;
@@ -295,9 +545,9 @@
         localStorage.setItem('chat_nick', name);
         localStorage.setItem('chat_avatar', avatar);
         profileBar.classList.remove('open');
-        if (socket) {
+        if (socket && activeTab !== 'friends') {
           armHistoryGuard();
-          socket.emit('join', { name, avatar, room });
+          socket.emit('join', { name, avatar, room: currentRoom });
         }
       });
 
@@ -308,7 +558,7 @@
       function sendPayload({ text = '', image = '', audio = '' }) {
         if (!socket) return;
         socket.emit('message', {
-          room,
+          room: currentRoom,
           name,
           avatar,
           text,
@@ -406,11 +656,14 @@
         socket.on('connect', () => {
           messagesEl.innerHTML = '';
           armHistoryGuard();
-          socket.emit('join', { name, avatar, room });
+          socket.emit('join', { name, avatar, room: currentRoom });
         });
 
         socket.on('message', (data) => addMessage(data, !historyLoaded));
-        socket.on('online', (count) => { onlineEl.textContent = `(${count})`; });
+        socket.on('online', (count) => {
+          const el = document.getElementById('onlineCount');
+          if (el) el.textContent = `(${count})`;
+        });
         socket.on('typing', (data) => {
           if (data && data.name && data.name !== name) {
             typingEl.textContent = `${data.name} печатает...`;
@@ -428,15 +681,15 @@
         if (!text) return;
         sendPayload({ text });
         inputEl.value = '';
-        if (socket) socket.emit('stop_typing', { room, name });
+        if (socket) socket.emit('stop_typing', { room: currentRoom, name });
       });
 
       let typingTimer;
       inputEl.addEventListener('input', () => {
         if (!socket) return;
-        socket.emit('typing', { room, name });
+        socket.emit('typing', { room: currentRoom, name });
         clearTimeout(typingTimer);
-        typingTimer = setTimeout(() => socket.emit('stop_typing', { room, name }), 1200);
+        typingTimer = setTimeout(() => socket.emit('stop_typing', { room: currentRoom, name }), 1200);
       });
     })();
   </script>
