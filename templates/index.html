@@ -6,9 +6,7 @@
   <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      height: 100%;
-    }
+    html, body { height: 100%; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background: linear-gradient(135deg, #667eea, #764ba2);
@@ -42,7 +40,6 @@
       align-items: center;
       flex-shrink: 0;
     }
-    .header-actions { display: flex; gap: 8px; }
     .icon-btn {
       background: rgba(255, 255, 255, 0.2);
       border: none;
@@ -64,7 +61,7 @@
     }
     body.dark .messages { background: #141421; }
     .msg {
-      max-width: 80%;
+      max-width: 82%;
       padding: 9px 13px;
       border-radius: 16px;
       font-size: 14px;
@@ -84,11 +81,9 @@
       border-bottom-left-radius: 4px;
     }
     body.dark .msg.other { background: #2b2b3d; color: #f3f4f6; }
-    .meta {
-      font-size: 11px;
-      opacity: 0.72;
-      margin-bottom: 3px;
-    }
+    .meta { font-size: 11px; opacity: 0.75; margin-bottom: 3px; }
+    .msg img { max-width: 100%; border-radius: 12px; margin-top: 6px; display: block; }
+    .msg audio { width: 100%; margin-top: 6px; }
     .typing {
       font-size: 12px;
       color: #666;
@@ -118,11 +113,7 @@
       background: #fff;
       color: #111;
     }
-    body.dark .chat-input input {
-      background: #2b2b3d;
-      color: #fff;
-      border-color: #444;
-    }
+    body.dark .chat-input input { background: #2b2b3d; color: #fff; border-color: #444; }
     .chat-input button {
       padding: 10px 16px;
       border: none;
@@ -138,10 +129,8 @@
 <body>
   <div class="chat-container">
     <div class="chat-header">
-      <span>Мой чат</span>
-      <div class="header-actions">
-        <button class="icon-btn" id="themeBtn" type="button">Тема</button>
-      </div>
+      <span>Мой чат <small id="onlineCount"></small></span>
+      <button class="icon-btn" id="themeBtn" type="button">Тема</button>
     </div>
     <div class="messages" id="messages"></div>
     <div class="typing" id="typing"></div>
@@ -153,19 +142,18 @@
 
   <script>
     const socket = io();
-    const nickname = localStorage.getItem('chat_nick') || ('Гость_' + Math.floor(Math.random() * 1000));
-    localStorage.setItem('chat_nick', nickname);
+    const room = 'general';
+    const name = localStorage.getItem('chat_nick') || ('Гость_' + Math.floor(Math.random() * 1000));
+    localStorage.setItem('chat_nick', name);
 
     const messagesEl = document.getElementById('messages');
     const typingEl = document.getElementById('typing');
     const formEl = document.getElementById('form');
     const inputEl = document.getElementById('input');
     const themeBtn = document.getElementById('themeBtn');
+    const onlineEl = document.getElementById('onlineCount');
 
-    if (localStorage.getItem('chat_theme') === 'dark') {
-      document.body.classList.add('dark');
-    }
-
+    if (localStorage.getItem('chat_theme') === 'dark') document.body.classList.add('dark');
     themeBtn.addEventListener('click', () => {
       document.body.classList.toggle('dark');
       localStorage.setItem('chat_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
@@ -173,42 +161,63 @@
 
     function addMessage(data) {
       const div = document.createElement('div');
-      const isMine = data.sender === nickname;
-      div.className = 'msg ' + (isMine ? 'mine' : 'other');
-      div.innerHTML = `<div class="meta">${data.sender || 'Аноним'}</div><div>${data.text || ''}</div>`;
+      const sender = data.name || data.sender || 'Аноним';
+      div.className = 'msg ' + (sender === name ? 'mine' : 'other');
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `${data.avatar || ''} ${sender}${data.time ? ' · ' + data.time : ''}`.trim();
+      div.appendChild(meta);
+
+      if (data.text) {
+        const textDiv = document.createElement('div');
+        textDiv.textContent = data.text;
+        div.appendChild(textDiv);
+      }
+      if (data.image) {
+        const img = document.createElement('img');
+        img.src = data.image;
+        div.appendChild(img);
+      }
+      if (data.audio) {
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.src = data.audio;
+        div.appendChild(audio);
+      }
+
       messagesEl.appendChild(div);
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
+
+    socket.on('connect', () => {
+      messagesEl.innerHTML = '';
+      socket.emit('join', { name, room });
+    });
 
     formEl.addEventListener('submit', (e) => {
       e.preventDefault();
       const text = inputEl.value.trim();
       if (!text) return;
-      socket.emit('message', { sender: nickname, text });
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      socket.emit('message', { room, name, avatar: '🙂', text, audio: '', image: '', time });
       inputEl.value = '';
-      socket.emit('stop_typing', { sender: nickname });
+      socket.emit('stop_typing', { room, name });
     });
 
     let typingTimer;
     inputEl.addEventListener('input', () => {
-      socket.emit('typing', { sender: nickname });
+      socket.emit('typing', { room, name });
       clearTimeout(typingTimer);
-      typingTimer = setTimeout(() => socket.emit('stop_typing', { sender: nickname }), 1200);
+      typingTimer = setTimeout(() => socket.emit('stop_typing', { room, name }), 1200);
     });
 
     socket.on('message', addMessage);
-    socket.on('history', (items) => {
-      messagesEl.innerHTML = '';
-      (items || []).forEach(addMessage);
-    });
+    socket.on('online', (count) => { onlineEl.textContent = `(${count})`; });
     socket.on('typing', (data) => {
-      if (data && data.sender !== nickname) {
-        typingEl.textContent = `${data.sender} печатает...`;
-      }
+      if (data && data.name && data.name !== name) typingEl.textContent = `${data.name} печатает...`;
     });
-    socket.on('stop_typing', () => {
-      typingEl.textContent = '';
-    });
+    socket.on('stop_typing', () => { typingEl.textContent = ''; });
   </script>
 </body>
 </html>
